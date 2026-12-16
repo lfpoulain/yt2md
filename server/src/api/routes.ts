@@ -14,10 +14,13 @@ import {
   PlaylistCatalogRequestSchema,
   DirectVideosRequestSchema,
   DeleteVideosRequestSchema,
+  SettingsUpdateSchema,
 } from "../shared/schemas.js";
 import { HttpError } from "../shared/errors.js";
 import { errorFields, logEvent, readRunLog, resolveRunLog, type FileLogger } from "../shared/logging.js";
 import { buildCorpusExport } from "../corpus/storage.js";
+import { saveSettings, settingsView } from "../comments/settings.js";
+import { forgetCommentsState } from "../comments/state.js";
 import {
   exportFilePattern,
   readExportIndex,
@@ -26,6 +29,8 @@ import {
   streamZip,
   videoIdFromFilename,
 } from "./outputFiles.js";
+
+const COMMENTS_FILE = /^comments--([A-Za-z0-9_-]{11})\.json$/;
 
 export function createApiRouter(input: {
   config: AppConfig;
@@ -56,6 +61,13 @@ export function createApiRouter(input: {
     }),
   );
   const collections = createCollectionStore(config.outputDir);
+  const readSettings = async () => {
+    try {
+      return await settingsView(config);
+    } catch (error) {
+      throw new HttpError(500, error instanceof Error ? error.message : "Réglages illisibles.");
+    }
+  };
   /** Every listed page enriches its collection, so the library knows the channel and its videos. */
   async function remember(page: CatalogPage, input: { offset: number; startDate?: string }) {
     // A date filter hides videos: such a page does not describe the channel's list.
@@ -185,7 +197,8 @@ export function createApiRouter(input: {
       const failed: Array<{ filename: string; videoId: string; error: string }> = [];
       if (root) {
         for (const entry of await fs.readdir(root, { withFileTypes: true })) {
-          const videoId = videoIdFromFilename(entry.name);
+          // A video's comments file goes with its exports: nothing would collect or send it again.
+          const videoId = videoIdFromFilename(entry.name) ?? COMMENTS_FILE.exec(entry.name)?.[1] ?? null;
           if (!entry.isFile() || !videoId || !wanted.has(videoId)) continue;
           try {
             await fs.rm(path.join(root, entry.name), { force: true });
@@ -204,7 +217,9 @@ export function createApiRouter(input: {
       }
       // Only videos whose exports are all gone leave the run history; the others stay resumable.
       const incomplete = new Set(failed.map((item) => item.videoId));
-      const prunedRuns = await runs.removeVideos(videoIds.filter((id) => !incomplete.has(id)));
+      const gone = videoIds.filter((id) => !incomplete.has(id));
+      const prunedRuns = await runs.removeVideos(gone);
+      await forgetCommentsState(config.cacheDir, gone);
       return { deleted, prunedRuns, failed };
     });
     if (!outcome.failed.length) return res.json(outcome);
@@ -215,6 +230,17 @@ export function createApiRouter(input: {
         ". Fermez les programmes qui les utilisent puis réessayez.",
       ...outcome,
     });
+  });
+  // Settings of `npm run comments`. The key and the password go in, never out.
+  router.get("/settings", async (_req, res) => res.json(await readSettings()));
+  router.post("/settings", async (req, res) => {
+    const update = SettingsUpdateSchema.parse(req.body);
+    try {
+      await saveSettings(config.projectRoot, update);
+    } catch (error) {
+      throw new HttpError(400, error instanceof Error ? error.message : "Réglages refusés.");
+    }
+    res.json(await readSettings());
   });
   router.get("/corpus/export", async (_req, res) => {
     let body: string;

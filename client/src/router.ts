@@ -1,6 +1,11 @@
 import React from "react";
 
-export type Route = { page: "library" } | { page: "collection"; id: string } | { page: "run" };
+export type Route =
+  | { page: "library" }
+  | { page: "collection"; id: string }
+  | { page: "run" }
+  | { page: "tasks" }
+  | { page: "settings" };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "");
@@ -13,12 +18,16 @@ export function parseRoute(hash: string): Route {
     }
   }
   if (path === "/traitement") return { page: "run" };
+  if (path === "/reglages") return { page: "settings" };
+  if (path === "/taches") return { page: "tasks" };
   return { page: "library" };
 }
 
 export function routeHref(route: Route): string {
   if (route.page === "collection") return "#/c/" + encodeURIComponent(route.id);
   if (route.page === "run") return "#/traitement";
+  if (route.page === "settings") return "#/reglages";
+  if (route.page === "tasks") return "#/taches";
   return "#/";
 }
 

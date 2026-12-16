@@ -9,6 +9,29 @@ import {
 import type { DeleteFailure } from "./exports";
 import type { ExportIndexEntry } from "../../server/src/api/outputFiles";
 export type { ExportIndexEntry };
+import type { SettingsUpdate, SettingsView } from "../../server/src/shared/schemas";
+export type { SettingsUpdate, SettingsView };
+import type { CommentsRun } from "../../server/src/comments/history";
+export type { CommentsRun };
+/** The tasks page: the daily schedule, the run in progress or last started here, the history. */
+export type CommentsTasks = {
+  schedule: { time: string; nextRunAt: string } | null;
+  current: {
+    running: boolean;
+    startedAt: string | null;
+    origin: CommentsRun["origin"] | null;
+    lines: string[];
+  };
+  history: CommentsRun[];
+  /** IDs of the videos that have a comments file. */
+  commented: string[];
+};
+export function fetchCommentsTasks(signal?: AbortSignal) {
+  return request<CommentsTasks>("/api/comments/tasks", undefined, signal);
+}
+export function commentsTaskAction(action: "run" | "schedule" | "unschedule", body: object = {}) {
+  return request<CommentsTasks>("/api/comments/" + action, body);
+}
 export type CatalogSource =
   | { kind: "direct"; videoUrls: string[] }
   | { kind: "channel" | "playlist"; url: string; pageSize: number; startDate?: string; endDate?: string };
@@ -134,4 +157,11 @@ export function detectLink(text: string): LinkKind | null {
 }
 export function fetchRun(runId: string, signal?: AbortSignal) {
   return request<AnalysisRun>(`/api/runs/${runId}`, undefined, signal);
+}
+/** Settings of the comments collection; the server never sends the key or the password back. */
+export function fetchSettings(signal?: AbortSignal) {
+  return request<SettingsView>("/api/settings", undefined, signal);
+}
+export function saveSettings(update: SettingsUpdate) {
+  return request<SettingsView>("/api/settings", update);
 }

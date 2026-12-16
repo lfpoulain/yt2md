@@ -48,6 +48,106 @@ export const CatalogVideoSchema = z
     "L’identifiant et l’URL de la vidéo ne correspondent pas.",
   );
 
+/** RFC 3339 instant, as the `date-time` format of the JSON schema Ragator checks. */
+const DateTimeSchema = z.string().datetime({ offset: true });
+const CommentIdSchema = z.string().min(1).max(200);
+
+export const CommentSchema = z
+  .object({
+    id: CommentIdSchema,
+    /** A reply carries the ID of its thread's top-level comment; a top-level comment carries null. */
+    parentId: CommentIdSchema.nullable(),
+    author: z.string(),
+    authorChannelId: z.string().min(1).nullable(),
+    /** Written by the channel that published the video. */
+    byChannelOwner: z.boolean(),
+    text: z.string(),
+    likes: z.number().int().min(0).max(2147483647),
+    publishedAt: DateTimeSchema,
+    updatedAt: DateTimeSchema.nullable(),
+  })
+  .strict();
+
+/**
+ * `outputs/comments--<id>.json`: the public comments of one video at `fetchedAt`. This is the contract
+ * Ragator ingests (docs/comments.schema.json, kept identical by a test). Ragator deletes every comment
+ * missing from a `complete` file, so `complete` must only be true after every page was read.
+ */
+export const CommentsDocumentSchema = z
+  .object({
+    schemaVersion: z.literal("1.0"),
+    videoId: VideoIdSchema,
+    fetchedAt: DateTimeSchema,
+    complete: z.boolean(),
+    comments: z.array(CommentSchema),
+  })
+  .strict()
+  // Same cross-field rules as Ragator's validateCommentsDocument.
+  .superRefine((document, ctx) => {
+    const seen = new Set<string>();
+    const topLevel = new Set<string>();
+    for (const comment of document.comments) {
+      if (seen.has(comment.id))
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Identifiant de commentaire dupliqué : " + comment.id,
+        });
+      seen.add(comment.id);
+      if (comment.parentId === null) topLevel.add(comment.id);
+    }
+    for (const comment of document.comments)
+      if (comment.parentId !== null && !topLevel.has(comment.parentId))
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Réponse ${comment.id} : son parent ${comment.parentId} n’est pas un commentaire de premier niveau du fichier.`,
+        });
+  });
+export type Comment = z.infer<typeof CommentSchema>;
+export type CommentsDocument = z.infer<typeof CommentsDocumentSchema>;
+
+/**
+ * Settings page of the comments collection. A string saves a value, null removes the saved one
+ * (back to .env), an absent field is left alone.
+ */
+/** Local time of day, HH:MM. */
+export const ScheduleTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure attendue au format HH:MM.");
+/** IDs of library collections (channels or playlists). */
+export const CommentChannelsSchema = z
+  .array(z.string().min(1).max(140))
+  .max(50)
+  .transform((ids) => [...new Set(ids)]);
+export const SettingsUpdateSchema = z
+  .object({
+    youtubeApiKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^\S+$/, "La clé ne contient pas d’espace.")
+      .nullable()
+      .optional(),
+    ragatorUrl: z.string().trim().min(1).max(500).nullable().optional(),
+    ragatorPassword: z.string().min(1).max(500).nullable().optional(),
+    /** Library channels whose videos get their comments collected; empty: every transcribed video. */
+    commentChannels: CommentChannelsSchema.nullable().optional(),
+    /** Daily start time of the collection run by the server itself; null turns it off. */
+    commentsSchedule: z.object({ time: ScheduleTimeSchema }).strict().nullable().optional(),
+  })
+  .strict();
+export type SettingsUpdate = z.infer<typeof SettingsUpdateSchema>;
+/** Where a value comes from: the settings page, .env, or nowhere. */
+export type SettingSource = "settings" | "env" | null;
+/** What the settings page may see: whether the key and the password are set, never their value. */
+export type SettingsView = {
+  youtubeApiKey: { set: boolean; source: SettingSource };
+  ragatorUrl: { value: string; source: SettingSource };
+  ragatorPassword: { set: boolean; source: SettingSource };
+  commentChannels: { value: string[]; source: SettingSource };
+  commentsSchedule: { time: string } | null;
+};
+
 export const AnalysisSettingsSchema = z.object({
   model: z.string().min(1),
   fps: z.number().positive(),
