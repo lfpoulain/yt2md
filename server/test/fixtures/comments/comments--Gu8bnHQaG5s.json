@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "1.0",
+  "videoId": "Gu8bnHQaG5s",
+  "fetchedAt": "2026-12-01T08:00:00Z",
+  "complete": true,
+  "comments": [
+    {
+      "id": "UgxExemple0001",
+      "parentId": null,
+      "author": "@spectateur-exemple-1",
+      "authorChannelId": "UCexemple000000000000001",
+      "byChannelOwner": false,
+      "text": "Super vidéo ! Combien de temps tient la batterie avec le module Peltier ?",
+      "likes": 12,
+      "publishedAt": "2025-06-14T09:30:00Z",
+      "updatedAt": "2025-06-14T09:30:00Z"
+    },
+    {
+      "id": "UgxExemple0001.reponse01",
+      "parentId": "UgxExemple0001",
+      "author": "@chaine-exemple",
+      "authorChannelId": "UCexemple000000000000000",
+      "byChannelOwner": true,
+      "text": "Merci ! Environ quatre heures sur une batterie pleine.",
+      "likes": 3,
+      "publishedAt": "2025-06-14T11:02:00Z",
+      "updatedAt": "2025-06-14T11:02:00Z"
+    },
+    {
+      "id": "UgxExemple0001.reponse02",
+      "parentId": "UgxExemple0001",
+      "author": "@spectateur-exemple-2",
+      "authorChannelId": "UCexemple000000000000002",
+      "byChannelOwner": false,
+      "text": "Chez moi elle tient moins longtemps en plein soleil.",
+      "likes": 0,
+      "publishedAt": "2025-06-15T07:45:00Z",
+      "updatedAt": null
+    },
+    {
+      "id": "UgxExemple0002",
+      "parentId": null,
+      "author": "@spectateur-exemple-3",
+      "authorChannelId": null,
+      "byChannelOwner": false,
+      "text": "👏👏",
+      "likes": 1,
+      "publishedAt": "2025-06-16T18:20:00Z",
+      "updatedAt": null
+    },
+    {
+      "id": "UgxExemple0003",
+      "parentId": null,
+      "author": "@spectateur-exemple-2",
+      "authorChannelId": "UCexemple000000000000002",
+      "byChannelOwner": false,
+      "text": "À 4:12 l’isolant me semble trop fin, vous devriez doubler l’épaisseur.",
+      "likes": 5,
+      "publishedAt": "2025-07-02T20:10:00Z",
+      "updatedAt": "2025-07-03T06:00:00Z"
+    },
+    {
+      "id": "UgxExemple0004",
+      "parentId": null,
+      "author": "@spectateur-exemple-4",
+      "authorChannelId": "UCexemple000000000000004",
+      "byChannelOwner": false,
+      "text": "Vous pourriez tester la même chose avec un compresseur de mini-frigo ?",
+      "likes": 8,
+      "publishedAt": "2025-08-21T12:00:00Z",
+      "updatedAt": null
+    }
+  ]
+}

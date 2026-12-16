@@ -36,6 +36,7 @@ YT2MD télécharge des vidéos YouTube, les transcrit mot à mot avec horodatage
 - [Configuration requise](#configuration-requise)
 - [Installation](#installation)
 - [Utilisation](#utilisation)
+- [Commentaires YouTube](#commentaires-youtube)
 - [Fichiers produits](#fichiers-produits)
 - [Configuration](#configuration)
 - [Fonctionnement détaillé](#fonctionnement-détaillé)
@@ -95,11 +96,13 @@ npm run doctor
 npm run dev
 ```
 
-Ouvrez <http://127.0.0.1:5174>. L'interface a trois pages :
+Ouvrez <http://127.0.0.1:5174>. L'interface a cinq pages :
 
 - **Bibliothèque** : un champ unique accepte le lien d'une vidéo, d'une chaîne (`@nom`) ou d'une playlist. Une carte par chaîne indique les vidéos transcrites, en erreur et connues.
-- **Page d'une chaîne** : les vidéos dans l'ordre YouTube, avec miniature, durée, vues et état. Filtres, recherche, sélection multiple, puis **Transcrire**. La suite de la chaîne se charge au défilement ou d'un coup avec **Charger toute la chaîne**.
+- **Page d'une chaîne** : les vidéos dans l'ordre YouTube, avec miniature, durée, vues et état. Un bandeau « Commentaires YouTube » indique combien de vidéos ont leurs commentaires et permet de les collecter pour cette chaîne. Filtres, recherche, sélection multiple, puis **Transcrire**. La suite de la chaîne se charge au défilement ou d'un coup avec **Charger toute la chaîne**.
 - **Traitement** : avancement vidéo par vidéo, pause, reprise et journal en direct.
+- **Tâches** : chaînes à collecter, planification quotidienne de la [collecte des commentaires](#commentaires-youtube), lancement à la demande et historique des lancements.
+- **Réglages** : clé d'API YouTube et adresse de Ragator. Ni cette page ni la page Tâches ne démarrent le moteur local.
 
 Pour une version compilée : `npm run build` puis `npm start`, l'interface est alors servie sur <http://127.0.0.1:3002>.
 
@@ -113,6 +116,76 @@ YT_DLP_COOKIES_FROM_BROWSER=firefox
 
 yt-dlp lira alors YouTube avec le compte connecté dans Firefox. Sous Windows, Chrome, Edge et Brave verrouillent leurs cookies : préférez Firefox ou un fichier exporté (`YT_DLP_COOKIES=cookies.txt`). Ce fichier contient vos identifiants de session : ne le partagez jamais.
 
+## Commentaires YouTube
+
+```powershell
+npm run comments
+```
+
+Cette commande collecte les commentaires publics des vidéos et écrit un fichier `outputs/comments--ID.json` par vidéo. Elle tourne sans les modèles, et se lance de trois façons : à la main, depuis la page **Tâches**, ou chaque jour par le serveur lui-même (voir [Lancement quotidien](#lancement-quotidien)).
+
+Vidéos concernées : par défaut, celles qui sont transcrites ici (qui ont un `outputs/video--ID.json`). Si des chaînes sont cochées dans la page **Tâches** (ou par la case « Collecte quotidienne » de la page d'une chaîne), ce sont toutes les vidéos listées pour ces chaînes dans la bibliothèque, transcrites ici ou non ; ouvrez la chaîne dans l'interface pour mettre sa liste à jour.
+
+Elle lit YouTube par l'API officielle (YouTube Data API v3) avec une clé, et non par yt-dlp : des milliers de lectures de commentaires par jour finiraient par bloquer aussi le téléchargement des vidéos.
+
+| Option          | Effet                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `--channel NOM` | Seulement cette chaîne de la bibliothèque (nom, partie du nom ou identifiant), répétable |
+| `--video ID`    | Une seule vidéo, relue même si rien n'a changé. Pratique pour essayer                    |
+| `--dry-run`     | Dit ce qui serait collecté, sans rien écrire ni envoyer                                  |
+| `--send-all`    | Renvoie à Ragator tous les fichiers de commentaires existants                            |
+
+Les options se placent après `--` : `npm run comments -- --video ID`.
+
+### Créer la clé d'API
+
+1. Ouvrez <https://console.cloud.google.com/> et créez un projet (ou choisissez-en un). Aucun moyen de paiement n'est demandé.
+2. **API et services → Bibliothèque** : cherchez « YouTube Data API v3 », puis **Activer**.
+3. **API et services → Identifiants → Créer des identifiants → Clé API**.
+4. Dans les réglages de la clé, **Restrictions relatives aux API** : limitez-la à « YouTube Data API v3 ». Ne choisissez pas la restriction « Sites web » : la commande n'est pas un navigateur et serait refusée.
+5. Collez la clé dans la page **Réglages** de l'interface, ou ajoutez-la dans `.env` :
+
+```env
+YOUTUBE_API_KEY=votre-clé
+```
+
+La page Réglages enregistre ses valeurs dans `settings.local.json`, à la racine du projet ; une valeur enregistrée là remplace celle de `.env`. Les deux fichiers sont ignorés par git. La clé n'est jamais réaffichée par l'interface, ni écrite dans un journal, un message d'erreur ou un fichier produit. Sans clé, la commande s'arrête avec un message, sans aucun appel ; `--dry-run` donne alors une estimation à partir des fichiers locaux.
+
+### Ce qui est relu, et le quota
+
+L'API accorde par défaut 10 000 unités par jour, et chaque appel en coûte une. À chaque lancement, la commande demande d'abord le compteur de commentaires de toutes les vidéos (une unité pour 50 vidéos), puis ne relit que celles :
+
+- qui n'ont pas encore de fichier ;
+- dont le compteur a changé depuis la dernière collecte ;
+- dont la dernière collecte a plus de 30 jours, pour rattraper les textes modifiés et les suppressions qui ne changent pas le compteur.
+
+La lecture d'une vidéo coûte une unité par page de 100 fils de discussion, plus une unité par fil de plus de 5 réponses. Si le quota s'épuise, la commande s'arrête proprement : les fichiers déjà écrits restent, le bilan dit combien de vidéos n'ont pas été traitées, et le lancement suivant reprend par celles qui attendent depuis le plus longtemps. Le quota repart à minuit, heure du Pacifique (9 h en France).
+
+Un fichier n'est écrit que si toutes les pages de la vidéo ont été lues sans erreur : sinon le fichier précédent est conservé tel quel. Une vidéo dont les commentaires sont désactivés n'a pas de fichier, et le bilan la signale. Supprimer une vidéo dans l'interface supprime aussi son fichier de commentaires. La mémoire des collectes (compteur et date par vidéo) est dans `cache/comments/state.json` ; la supprimer fait simplement tout relire.
+
+Le bilan affiché à la fin donne les vidéos examinées, recollectées, inchangées et en échec, les unités consommées et les fichiers envoyés. Le code de sortie est non nul si une vidéo a échoué ou si un envoi a été refusé.
+
+### Envoi à Ragator
+
+Les fichiers `comments--ID.json` suivent le format qu'ingère [Ragator](https://github.com/lfpoulain/ragator) (`docs/comments.schema.json`). Pour que la commande les lui remette elle-même, indiquez son adresse dans la page **Réglages**, ou dans `.env` :
+
+```env
+RAGATOR_URL=http://adresse-du-nas:port
+RAGATOR_PASSWORD=mot-de-passe-de-ragator
+```
+
+`RAGATOR_PASSWORD` n'est utile que si Ragator en demande un. Après la collecte, chaque fichier que Ragator n'a pas encore reçu lui est envoyé, puis une mise à jour lui est demandée si au moins un fichier est nouveau ou modifié. Un envoi qui échoue est repris au lancement suivant. Un fichier de plus de 16 Mio dépasse la limite de dépôt de Ragator : il n'est pas envoyé et le bilan le dit. Sans adresse, rien n'est envoyé.
+
+Ragator doit être dans une version qui accepte les fichiers de commentaires : une version plus ancienne les refuse, et la commande le signale.
+
+### Lancement quotidien
+
+Dans la page **Tâches**, cochez les chaînes à collecter, choisissez une heure puis **Planifier chaque jour**. Le serveur de yt2md lance alors la collecte lui-même chaque jour à cette heure (heure de la machine) : il doit être en marche, par `npm run dev` ou `npm start`. S'il était arrêté à l'heure prévue, la collecte part dans la minute qui suit son redémarrage. Le bouton **Lancer maintenant** fait la même chose à la demande.
+
+La page affiche l'**historique** de tous les lancements, qu'ils viennent de la planification, de la page ou de la ligne de commande : périmètre, vidéos recollectées, commentaires, échecs, quota consommé, envoi à Ragator et résultat. Il est conservé dans `logs/comments-runs.jsonl`.
+
+Sans serveur en marche, `npm run comments` peut aussi être programmé par un outil extérieur (cron, planificateur de tâches).
+
 ## Fichiers produits
 
 ```text
@@ -120,6 +193,7 @@ outputs/
   video--ID.md          # Transcription et observations visuelles, lisibles
   video--ID.json        # Export structuré (schéma 2.0)
   video--ID.local.json  # Provenance détaillée : modèles, révisions, temps en millisecondes
+  comments--ID.json     # Commentaires publics de la vidéo (npm run comments)
 ```
 
 Toutes les données restent dans le dossier du projet (`outputs/`, `cache/`, `logs/`, `models/`), qui sont ignorés par git. Le serveur refuse tout chemin de données qui en sortirait, y compris par lien symbolique.
@@ -132,19 +206,23 @@ Le JSON principal stocke les temps en secondes entières. Il n'y a pas de diaris
 
 ## Configuration
 
-Toute la configuration passe par `.env`. Chaque réglage a une valeur par défaut, et [`.env.example`](.env.example) les liste tous, commentés et regroupés. Ne décommentez que ce que vous changez, puis redémarrez le serveur.
+La configuration passe par `.env` ; seuls les réglages de la collecte des commentaires peuvent aussi se saisir dans la page Réglages. Chaque réglage a une valeur par défaut, et [`.env.example`](.env.example) les liste tous, commentés et regroupés. Ne décommentez que ce que vous changez, puis redémarrez le serveur.
 
 Réglages les plus utiles :
 
-| Variable                      | Défaut  | Rôle                                                                                     |
-| ----------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `ASR_LANGUAGE`                | `fr`    | Langue parlée imposée : `fr`, `en`, `de`, `es`, `it`, `pt`, `ru`, `zh`, `yue`, ou `auto` |
-| `ASR_CONTEXT`                 | `title` | Transmet le titre et la chaîne au modèle pour mieux écrire noms propres et marques       |
-| `ASR_COMPILE`                 | `true`  | Compile le décodeur audio : environ 2,8× plus rapide, rentable dès 8 minutes d'audio     |
-| `VIDEO_GROUP_FRAMES`          | `7`     | Nombre d'images (1 par seconde) analysées ensemble                                       |
-| `KEEP_MEDIA`                  | `false` | Conserve vidéos, WAV et captures après export                                            |
-| `LOG_LEVEL`                   | `info`  | `debug` pour tout voir, `warn` ou `error` pour réduire                                   |
-| `YT_DLP_COOKIES_FROM_BROWSER` | —       | Voir [Si YouTube bloque les téléchargements](#si-youtube-bloque-les-téléchargements)     |
+| Variable                      | Défaut  | Rôle                                                                                             |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `ASR_LANGUAGE`                | `fr`    | Langue parlée imposée : `fr`, `en`, `de`, `es`, `it`, `pt`, `ru`, `zh`, `yue`, ou `auto`         |
+| `ASR_CONTEXT`                 | `title` | Transmet le titre et la chaîne au modèle pour mieux écrire noms propres et marques               |
+| `ASR_COMPILE`                 | `true`  | Compile le décodeur audio : environ 2,8× plus rapide, rentable dès 8 minutes d'audio             |
+| `VIDEO_GROUP_FRAMES`          | `7`     | Nombre d'images (1 par seconde) analysées ensemble                                               |
+| `KEEP_MEDIA`                  | `false` | Conserve vidéos, WAV et captures après export                                                    |
+| `LOG_LEVEL`                   | `info`  | `debug` pour tout voir, `warn` ou `error` pour réduire                                           |
+| `YT_DLP_COOKIES_FROM_BROWSER` | —       | Voir [Si YouTube bloque les téléchargements](#si-youtube-bloque-les-téléchargements)             |
+| `YOUTUBE_API_KEY`             | —       | Clé de l'API YouTube pour `npm run comments`, voir [Commentaires YouTube](#commentaires-youtube) |
+| `RAGATOR_URL`                 | —       | Adresse du Ragator qui reçoit les fichiers de commentaires                                       |
+| `RAGATOR_PASSWORD`            | —       | Mot de passe de ce Ragator, s'il en demande un                                                   |
+| `COMMENTS_CHANNELS`           | —       | Identifiants des chaînes de la bibliothèque à collecter, séparés par des virgules                |
 
 Les binaires externes peuvent être indiqués avec `PYTHON_BINARY`, `YT_DLP_BINARY`, `FFMPEG_BINARY` et `FFPROBE_BINARY`.
 

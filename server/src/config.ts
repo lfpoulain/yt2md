@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
+import { normalizeRagatorUrl } from "./comments/settings.js";
 
 // Both server/src and dist/server are two levels below this standalone project.
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -105,6 +106,17 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env, projectRoot = PR
     )
   )
     throw new Error("YT_DLP_COOKIES_FROM_BROWSER : navigateur inconnu (par exemple firefox ou edge).");
+  // Comments collection (npm run comments): official YouTube Data API key, and the Ragator instance
+  // that receives the files. All three are optional, and the settings page can replace them
+  // (comments/settings.ts). The key and the password are never logged.
+  let ragatorUrl = "";
+  if (env.RAGATOR_URL?.trim()) {
+    try {
+      ragatorUrl = normalizeRagatorUrl(env.RAGATOR_URL);
+    } catch (error) {
+      throw new Error("RAGATOR_URL : " + (error as Error).message, { cause: error });
+    }
+  }
   const venvYtDlp = path.join(
     projectRoot,
     ".venv",
@@ -160,6 +172,17 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env, projectRoot = PR
     visionQuantization: quantization as "nf4" | "bf16",
     device,
     keepMedia: boolean("KEEP_MEDIA", false),
+    youtubeApiKey: (env.YOUTUBE_API_KEY ?? "").trim(),
+    ragatorUrl,
+    ragatorPassword: env.RAGATOR_PASSWORD ?? "",
+    commentChannels: [
+      ...new Set(
+        (env.COMMENTS_CHANNELS ?? "")
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      ),
+    ],
   };
 }
 export type AppConfig = ReturnType<typeof getConfig>;

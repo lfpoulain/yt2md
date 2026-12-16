@@ -10,6 +10,7 @@ import {
 } from "../api";
 import { VideoList } from "../components/VideoList";
 import { Avatar } from "../components/Avatar";
+import { CommentsPanel } from "../components/CommentsPanel";
 import { addSelection } from "../catalogState";
 import { deleteConfirmation, deleteFailureMessage, selectionExports } from "../exports";
 import {
@@ -86,6 +87,8 @@ export function CollectionPage({ id, view, library, run, blocked, onStart, onLib
     () => collectionVideos(collection?.videos ?? [], view, library),
     [collection, view, library],
   );
+  // The videos listed for the channel: what the comments collection reads for it.
+  const videoIds = React.useMemo(() => view?.videoIds ?? [], [view]);
   const results = React.useMemo(
     () => buildResults(videos, library.exports, run),
     [videos, library.exports, run],
@@ -252,6 +255,7 @@ export function CollectionPage({ id, view, library, run, blocked, onStart, onLib
           {error}
         </div>
       )}
+      {stored && <CommentsPanel collectionId={id} videoIds={videoIds} />}
       <section className="workbench">
         <div className="list-toolbar">
           <label className="checkline select-all">

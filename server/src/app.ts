@@ -8,6 +8,8 @@ import { PythonWorker, type LocalWorker } from "./local/worker.js";
 import { createAnalysisService, type AnalysisService } from "./api/analysisService.js";
 import { createRunStore } from "./api/runStore.js";
 import { createApiRouter } from "./api/routes.js";
+import { createCommentsRouter } from "./api/commentsRoutes.js";
+import { createCommentsScheduler, type CommentsScheduler } from "./comments/scheduler.js";
 import { HttpError } from "./shared/errors.js";
 import { FileLogger, logEvent, withLogContext, errorFields } from "./shared/logging.js";
 
@@ -19,6 +21,7 @@ export function createApp(
     catalog?: YtDlpCatalogService;
     worker?: LocalWorker;
     service?: AnalysisService;
+    commentsScheduler?: CommentsScheduler;
   } = {},
 ) {
   const config = deps.config ?? getConfig();
@@ -36,6 +39,7 @@ export function createApp(
   const service = deps.service ?? createAnalysisService(config, catalog, worker);
   const runs = createRunStore(config, service);
   const logger = new FileLogger(config.logsDir, config.logLevel);
+  const commentsScheduler = deps.commentsScheduler ?? createCommentsScheduler({ config });
   const app = express();
   app.locals.runs = runs;
   app.locals.logger = logger;
@@ -44,6 +48,7 @@ export function createApp(
       await withLogContext(
         {},
         async () => {
+          commentsScheduler.close();
           await runs.close();
           await worker.close();
         },
@@ -106,6 +111,7 @@ export function createApp(
   });
   app.use(express.json({ limit: "60mb" }));
   app.use("/api", createApiRouter({ config, catalog, worker, runs, logger }));
+  app.use("/api", createCommentsRouter({ config, scheduler: commentsScheduler }));
   app.use("/api", (_req, res) => res.status(404).json({ error: "Route API introuvable." }));
   const client = path.join(config.projectRoot, "dist/client");
   if (fs.existsSync(path.join(client, "index.html"))) {

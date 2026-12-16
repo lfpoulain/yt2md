@@ -20,6 +20,7 @@
     "doctor": "tsx scripts/doctor.ts",
     "schema:generate": "tsx scripts/schema.ts",
     "exports:refresh": "tsx scripts/refresh_exports.ts",
+    "comments": "tsx scripts/comments.ts",
     "smoke:media": "python -X utf8 scripts/smoke_media.py",
     "smoke:processors": "tsx scripts/python.ts processors",
     "smoke:ui": "tsx scripts/smoke_ui.ts",
